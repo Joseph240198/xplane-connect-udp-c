@@ -33,7 +33,6 @@ int main() {
     struct sockaddr_in xplaneAddr;
     int xplaneAddrLen = sizeof(xplaneAddr);
     char recvBuf[1024];
-    time_t last_pack = time(NULL);
     DWORD timeout = 1000;
     float delay = 0.0;
 
@@ -86,6 +85,8 @@ int main() {
     printf("Solicitud RPOS enviada a X-Plane (127.0.0.1:49000).\n");
     printf("Esperando datos de posición...\n\n");
 
+    ULONGLONG last_pack = GetTickCount64();
+    ULONGLONG last_print = GetTickCount64(); 
     // 6. Bucle de recepción
     while (1) {
         int recvLen = recvfrom(sock, recvBuf, sizeof(recvBuf), 0, (struct sockaddr*)&xplaneAddr, &xplaneAddrLen);
@@ -105,18 +106,23 @@ int main() {
             // El preámbulo es de 5 bytes (RPOS + \0), luego vienen los datos.
             // El offset 5 puede variar según la versión, pero en X-Plane 11 suele ser 5.
             // Ajustamos el puntero para leer la estructura.
-            RPOSData *pos = (RPOSData*)(recvBuf + 5);
-            last_pack = time(NULL);
-            printf("Lat: %.6f | Lon: %.6f | Alt: %.1f m | Heading: %.1f° | Pitch: %.1f° | Roll: %.1f°\n",
-                   pos->latitude,
-                   pos->longitude,
-                   pos->elevation,
-                   pos->heading,
-                   pos->pitch,
-                   pos->roll);
+            ULONGLONG ahora = GetTickCount64();
+            double delay_ms = (double)(ahora - last_pack);
+            last_pack = ahora; 
+            if(ahora - last_print >= 1000)
+            {
+                last_print = ahora;
+                RPOSData *pos = (RPOSData*)(recvBuf + 5);
+                printf("Delay: %6.2f ms | Lat: %.6f | Lon: %.6f | Alt: %.1f m | Heading: %.1f° | Pitch: %.1f° | Roll: %.1f°\n",
+                    delay_ms,
+                    pos->latitude,
+                    pos->longitude,
+                    pos->elevation,
+                    pos->heading,
+                    pos->pitch,
+                    pos->roll);
+            }
         }
-        delay = time(NULL) - last_pack;
-        printf("\n%.2f\n", delay);
     }
 
     // 7. Limpieza (nunca se alcanza en este bucle infinito)
